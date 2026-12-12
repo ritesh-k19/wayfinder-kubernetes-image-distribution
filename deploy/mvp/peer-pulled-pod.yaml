@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wayfinder-mvp
+---
+# Proves the whole chain: kubelet -> CRI -> containerd -> the Wayfinder agent's
+# OCI endpoint -> peer-sourced verified content -> running container.
+#
+# The image reference names wayfinder.local:8080, which each node's /etc/hosts
+# maps to its own agent on loopback (see
+# scripts/configure-wayfinder-containerd.ps1). A node IP is deliberately not used
+# here because it changes whenever Kind is recreated; the name does not.
+#
+# This is a mirror-style handoff: containerd is configured to use the endpoint and
+# the pod must name it. Wayfinder does not intercept arbitrary Kubernetes pulls.
+#
+# Requires that some other node's agent already holds wayfinder/fixture:v1, or
+# that the agents' upstream registry has it. See docs/containerd-integration.md.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wayfinder-peer-pulled
+  namespace: wayfinder-mvp
+spec:
+  nodeName: wayfinder-control-plane
+  # Never, so the container runs once and settles in Completed with its output in
+  # the pod logs. That is a stronger proof than a sleeping container: it shows the
+  # image's entry point really executed and exited cleanly.
+  restartPolicy: Never
+  containers:
+    - name: fixture
+      image: wayfinder.local:8080/wayfinder/fixture:v1
+      # Force a real pull through the agent each time, so the run cannot be
+      # satisfied from containerd's local cache.
+      imagePullPolicy: Always
+      # No command override: the entry point comes from the image config, so this
+      # run also proves the image metadata is correct.
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule

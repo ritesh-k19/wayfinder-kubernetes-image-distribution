@@ -1,0 +1,56 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: wayfinder-agent-pods
+  namespace: wayfinder
+  labels:
+    app.kubernetes.io/name: wayfinder
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: wayfinder-agent-pods
+  namespace: wayfinder
+  labels:
+    app.kubernetes.io/name: wayfinder
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: wayfinder-agent-pods
+subjects:
+  - kind: ServiceAccount
+    name: wayfinder-agent
+    namespace: wayfinder
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: wayfinder-agent-nodes
+  labels:
+    app.kubernetes.io/name: wayfinder
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: wayfinder-agent-nodes
+  labels:
+    app.kubernetes.io/name: wayfinder
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: wayfinder-agent-nodes
+subjects:
+  - kind: ServiceAccount
+    name: wayfinder-agent
+    namespace: wayfinder

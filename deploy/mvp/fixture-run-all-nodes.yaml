@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fixture-run-worker
+  namespace: wayfinder-mvp
+spec:
+  nodeName: wayfinder-worker
+  restartPolicy: Never
+  containers:
+    - name: fixture
+      image: wayfinder-registry:5000/wayfinder/fixture:v1
+      imagePullPolicy: Always
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fixture-run-worker2
+  namespace: wayfinder-mvp
+spec:
+  nodeName: wayfinder-worker2
+  restartPolicy: Never
+  containers:
+    - name: fixture
+      image: wayfinder-registry:5000/wayfinder/fixture:v1
+      imagePullPolicy: Always
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fixture-run-control-plane
+  namespace: wayfinder-mvp
+spec:
+  nodeName: wayfinder-control-plane
+  restartPolicy: Never
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
+  containers:
+    - name: fixture
+      image: wayfinder-registry:5000/wayfinder/fixture:v1
+      imagePullPolicy: Always

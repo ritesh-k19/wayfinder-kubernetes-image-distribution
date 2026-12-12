@@ -1,0 +1,13 @@
+.git
+.gitignore
+.vscode
+.idea
+*.log
+README.md
+architecture.md
+deploy
+docs
+results
+scripts
+tests
+test-image*.bin

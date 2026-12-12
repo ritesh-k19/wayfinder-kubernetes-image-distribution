@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wayfinder-mvp
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fixture-pull-proof
+  namespace: wayfinder-mvp
+spec:
+  # Pin to a single node so the pull is attributable to one containerd, and so
+  # the image is guaranteed to be absent from that node's local cache.
+  nodeName: wayfinder-worker2
+  restartPolicy: Never
+  containers:
+    - name: fixture
+      image: wayfinder-registry:5000/wayfinder/fixture:v1
+      # Force a real pull through the Wayfinder registry every time. Without
+      # this, Kubernetes would use whatever containerd already had cached and
+      # the registry would never be contacted.
+      imagePullPolicy: Always
+      # No command or args override on purpose. The point of this pod is to
+      # prove that the image's own config is correct, so the entry point comes
+      # from the image config: Cmd = ["/wayfinder-fixture"]. Overriding it here
+      # would hide a broken image.
+  # restartPolicy: Never, so the container runs once, exits 0 and settles in the
+  # Completed state with its output visible in `kubectl logs`.
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule

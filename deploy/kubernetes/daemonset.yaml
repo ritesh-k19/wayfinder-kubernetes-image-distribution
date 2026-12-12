@@ -1,0 +1,148 @@
+﻿apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: wayfinder-agent
+  namespace: wayfinder
+  labels:
+    app: wayfinder
+    app.kubernetes.io/name: wayfinder
+    app.kubernetes.io/component: agent
+spec:
+  selector:
+    matchLabels:
+      app: wayfinder
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: wayfinder
+        app.kubernetes.io/name: wayfinder
+        app.kubernetes.io/component: agent
+    spec:
+      serviceAccountName: wayfinder-agent
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 10
+      # The agent is the Wayfinder OCI endpoint for its node, so it must be
+      # reachable from the node's own containerd and from the other nodes' agents.
+      # A pod IP would be reassigned on every restart and is not a stable address
+      # to configure a container runtime against, so the agent shares the node's
+      # network namespace and answers on the node IP instead. With one pod per
+      # node, each binds a different node IP on port 8080, so there is no
+      # conflict, and the kubelet does not use 8080.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      # Kind's control-plane node is tainted by default. The prototype wants
+      # one agent on every node, including that node.
+      tolerations:
+        - operator: Exists
+          effect: NoSchedule
+        - operator: Exists
+          effect: NoExecute
+      containers:
+        - name: wayfinder-agent
+          image: wayfinder-agent:dev
+          imagePullPolicy: IfNotPresent
+          command: ["/wayfinder-agent"]
+          args:
+            - -config=/etc/wayfinder/config.json
+            - -port=8080
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: HOST_PROC_ROOT
+              value: /host/proc
+            - name: WAYFINDER_POLL_INTERVAL
+              value: 5s
+            - name: WAYFINDER_REQUIRE_KUBERNETES
+              value: "true"
+            # Wayfinder content store. Each node gets its own store, so an
+            # image imported on one node is not implicitly available on another.
+            # This is what makes "peer A has image X, peer C does not" a real
+            # statement about local content rather than a shared cache.
+            - name: WAYFINDER_CONTENT_ROOT
+              value: /var/lib/wayfinder/content
+            # The registry the agent imports images from when no peer can supply
+            # one. It runs as a container on the Kind Docker network, which is
+            # outside both the pod and the node networks, so it is addressed by
+            # IP. scripts/setup-kind-registry.ps1 substitutes the current address.
+            - name: WAYFINDER_IMAGE_SOURCE
+              value: "172.18.0.3:5000"
+            - name: WAYFINDER_IMAGE_SOURCE_SCHEME
+              value: "http"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: host-proc
+              mountPath: /host/proc
+              readOnly: true
+            - name: wayfinder-config
+              mountPath: /etc/wayfinder/config.json
+              subPath: config.json
+              readOnly: true
+            - name: wayfinder-content
+              mountPath: /var/lib/wayfinder/content
+      volumes:
+        - name: host-proc
+          hostPath:
+            path: /proc
+            type: Directory
+        - name: wayfinder-config
+          configMap:
+            name: wayfinder-config
+            items:
+              - key: config.json
+                path: config.json
+        # A writable per-pod store, needed because the root filesystem is
+        # read-only. One DaemonSet pod runs per node, so this is a per-node
+        # store. emptyDir survives a container restart, which is what the
+        # content store's persisted tag index relies on, but it does not
+        # survive pod deletion; a hostPath mount would be the production change.
+        - name: wayfinder-content
+          emptyDir: {}

@@ -1,0 +1,24 @@
+# Build output
+/wayfinder
+/wayfinder-agent
+/wayfinder-image-server
+/wayfinder-transfer-benchmark
+/wayfinder-dynamic-experiment
+*.exe
+
+# Linux build of cmd/wayfinder-registry, produced by scripts/build-registry-image.sh
+# and used only as the COPY source for cmd/wayfinder-registry/Dockerfile.
+/wayfinder-registry
+
+# Generated test images (recreate with scripts/generate-test-image.*)
+test-image*.bin
+
+# Generated experiment artifacts. The Phase 4 results are reproducible with
+# scripts/run-dynamic-experiment.*, so they are not checked in.
+/results/
+
+# Generated local files
+/downloaded*.bin
+/-csv/
+*.log
+/-csv
